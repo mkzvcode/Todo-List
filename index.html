@@ -1,2 +1,62 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101219"><title>Список задач</title><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script></head><body><main class="todo"><header><span class="brand">MKZV / TO-DO</span><h1>Список задач</h1><p>Запишите дело. Сделайте. Отметьте.</p></header><form id="task-form"><label for="task-input">Новая задача</label><div class="input-row"><input id="task-input" autocomplete="off" placeholder="Что нужно сделать?" required><button type="submit" class="primary">Добавить</button></div></form><div class="voice-row"><button id="voice" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg><span id="voice-label">Ввести голосом</span></button><button id="cancel-voice" type="button" hidden>Отмена записи</button></div><p id="voice-status" role="status" aria-live="polite"></p><p class="hint">Голос заполнит поле задачи. Проверьте текст и нажмите «Добавить». Распознавание зависит от браузера и может передавать звук его сервису.</p><p id="warning" role="alert" hidden></p><section aria-label="Ваши задачи"><div class="list-heading"><h2>Мои задачи</h2><span id="count"></span></div><p id="empty">Пока нет задач. Добавьте первую!</p><ul id="tasks"></ul></section><p id="notice" role="status" aria-live="polite"></p><footer>Список сохраняется в этом браузере.</footer></main></body></html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101219" />
+    <title>Список задач</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <main class="todo">
+      <header>
+        <span class="brand">MKZV / TO-DO</span>
+        <h1>Список задач</h1>
+        <p>Запишите дело. Сделайте. Отметьте.</p>
+      </header>
+      <form id="task-form">
+        <label for="task-input">Новая задача</label>
+        <div class="input-row">
+          <input
+            id="task-input"
+            autocomplete="off"
+            placeholder="Что нужно сделать?"
+            required
+          /><button type="submit" class="primary">Добавить</button>
+        </div>
+      </form>
+      <div class="voice-row">
+        <button id="voice" type="button" aria-pressed="false">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <rect x="9" y="2" width="6" height="12" rx="3" />
+            <path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8" /></svg
+          ><span id="voice-label">Ввести голосом</span></button
+        ><button id="cancel-voice" type="button" hidden>Отмена записи</button>
+      </div>
+      <p id="voice-status" role="status" aria-live="polite"></p>
+      <p class="hint">
+        Голос заполнит поле задачи. Проверьте текст и нажмите «Добавить».
+        Распознавание зависит от браузера и может передавать звук его сервису.
+      </p>
+      <p id="warning" role="alert" hidden></p>
+      <section aria-label="Ваши задачи">
+        <div class="list-heading">
+          <h2>Мои задачи</h2>
+          <span id="count"></span>
+        </div>
+        <p id="empty">Пока нет задач. Добавьте первую!</p>
+        <ul id="tasks"></ul>
+      </section>
+      <p id="notice" role="status" aria-live="polite"></p>
+      <footer>Список сохраняется в этом браузере.</footer>
+    </main>
+  </body>
+</html>
