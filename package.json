@@ -9,10 +9,22 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
-    "check": "node --check server.js && node --check assistant.js && node --check audio.js && node --check app.js && node --check voice.js"
+    "check": "node --check server.js && node --check assistant.js && node --check audio.js && node --check app.js && node --check voice.js",
+    "design:build": "webpack --mode production",
+    "design:dev": "webpack serve --mode development"
   },
   "dependencies": {
+    "@fontsource/manrope": "^5.3.2",
+    "@fontsource/oswald": "^5.3.1",
     "@js-temporal/polyfill": "^0.5.1",
     "ajv": "^8.20.0"
+  },
+  "devDependencies": {
+    "css-loader": "^7.1.5",
+    "html-webpack-plugin": "^5.6.8",
+    "style-loader": "^4.0.0",
+    "webpack": "^5.113.0",
+    "webpack-cli": "^7.3.3",
+    "webpack-dev-server": "^6.2.1"
   }
 }

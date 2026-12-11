@@ -4,7 +4,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY server.js assistant.js audio.js ./
-COPY index.html style.css app.js voice.js ./
+COPY index.html style.css app.js voice.js theme.js theme.css fonts.css rabbit-field.js ./
+COPY fonts ./fonts
 ENV NODE_ENV=production PORT=3000 DATABASE_PATH=/data/tasks.db
 RUN mkdir -p /data && chown node:node /data
 USER node

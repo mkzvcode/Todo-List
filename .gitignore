@@ -4,3 +4,6 @@ data/
 *.db
 *.db-shm
 *.db-wal
+
+dist/
+MKZV-source.zip
