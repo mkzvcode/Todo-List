@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#101219" />
+    <meta name="theme-color" content="#aebfd9" />
     <title>Список задач</title>
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="app.js"></script>
@@ -11,10 +11,18 @@
   <body>
     <main class="todo">
       <header>
-        <span class="brand">MKZV / TO-DO</span>
+        <span class="brand">MKZV / ЛИЧНЫЕ ЗАМЕТКИ</span>
         <h1>Список задач</h1>
-        <p>Запишите дело. Сделайте. Отметьте.</p>
+        <p>Немного порядка. Больше времени для себя.</p>
       </header>
+      <section aria-label="Ваши задачи">
+        <div class="list-heading">
+          <h2>Мои задачи</h2>
+          <span id="count"></span>
+        </div>
+        <p id="empty">Пока нет задач. Добавьте первую!</p>
+        <ul id="tasks"></ul>
+      </section>
       <form id="task-form">
         <label for="task-input">Новая задача</label>
         <div class="input-row">
@@ -47,14 +55,7 @@
         Распознавание зависит от браузера и может передавать звук его сервису.
       </p>
       <p id="warning" role="alert" hidden></p>
-      <section aria-label="Ваши задачи">
-        <div class="list-heading">
-          <h2>Мои задачи</h2>
-          <span id="count"></span>
-        </div>
-        <p id="empty">Пока нет задач. Добавьте первую!</p>
-        <ul id="tasks"></ul>
-      </section>
+
       <p id="notice" role="status" aria-live="polite"></p>
       <footer>Список сохраняется в этом браузере.</footer>
     </main>
