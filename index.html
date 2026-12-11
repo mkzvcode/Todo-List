@@ -1,24 +1,14 @@
 <!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Список задач</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="app.js" defer></script>
-</head>
-<body>
-  <main class="card">
-    <h1>Список задач</h1>
-    <p class="intro">Записывайте дела, чтобы ничего не забыть.</p>
-    <form id="task-form">
-      <label class="visually-hidden" for="task-input">Новая задача</label>
-      <input id="task-input" type="text" placeholder="Что нужно сделать?" autocomplete="off">
-      <button type="submit">Добавить</button>
-    </form>
-    <p id="storage-warning" class="warning" role="alert" hidden>Не удалось сохранить список. Изменения могут пропасть после перезагрузки страницы.</p>
-    <p id="empty">Задач пока нет. Добавьте первую!</p>
-    <ul id="tasks" aria-label="Задачи"></ul>
-  </main>
-</body>
-</html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Voice To-Do</title><link rel="stylesheet" href="style.css"><script src="app.js" defer></script><script src="voice.js" defer></script></head>
+<body><main class="shell"><header><h1>Voice To-Do</h1><p id="summary"></p></header>
+<nav aria-label="Разделы задач"><button data-section="home">Главная</button><button data-section="today">Сегодня</button><button data-section="upcoming">Предстоящие</button><button data-section="all">Все задачи</button><button data-section="completed">Выполненные</button><button data-section="trash">Корзина</button></nav>
+<section id="assistant"><section id="voice-panel"><h2>Команды</h2><p id="ai-state" role="status">Готов к команде</p><form id="command-form"><label>Команда ассистенту<input id="command-text" maxlength="1000" required placeholder="Завтра в 15:00 отправить отчёт"></label><button id="send-command">Отправить</button></form><div class="toolbar"><button id="record" type="button">Записать голосовую команду</button><button id="stop-record" hidden>Завершить запись</button><button id="cancel-record" hidden>Отменить запись</button><label><input id="sound" type="checkbox">Озвучивать голосовые ответы</label><button id="stop-audio" hidden>Остановить звук</button><button id="replay" hidden>Повторить ответ</button></div><p>Например: «Купить хлеб», «Какие задачи на сегодня?», «Заверши отчёт». Голос ответа создан ИИ.</p><div id="ai-options"></div><p id="ai-answer" role="status"></p></section>
+<p>Для голосовых команд данные передаются внешнему ИИ-провайдеру. Запись включается только по вашему запросу.</p></section>
+<section><div class="toolbar"><h2 id="section-title">Задачи</h2><button id="add">Добавить задачу</button></div><p>Данные привязаны к этому браузеру; после очистки cookies доступ к ним может быть утрачен.</p>
+<div class="filters"><label>Поиск <input id="search" type="search"></label><label>Статус <select id="status-filter"><option value="">Все</option><option value="planned">Запланирована</option><option value="in_progress">В работе</option><option value="paused">Приостановлена</option><option value="completed">Выполнена</option></select></label><label>Приоритет <select id="priority-filter"><option value="">Все</option><option value="low">Низкий</option><option value="medium">Средний</option><option value="high">Высокий</option></select></label><label>Категория <input id="category-filter"></label><label>Срок <select id="due-filter"><option value="">Все</option><option value="yes">Есть</option><option value="no">Нет</option><option value="overdue">Просроченные</option></select></label><label>Сортировка <select id="sort"><option value="due">По сроку</option><option value="new">Новые сначала</option><option value="old">Старые сначала</option><option value="priority">По приоритету</option><option value="title">По названию</option></select></label><button id="reset-filters" type="button">Сбросить фильтры</button></div>
+<p id="empty" hidden></p><ul id="tasks"></ul><button id="clear-trash" hidden>Очистить корзину</button></section>
+<p id="message" role="status" aria-live="polite"></p><button id="undo" hidden>Отменить удаление</button>
+<dialog id="editor"><form id="task-form"><h2 id="form-title">Новая задача</h2><label>Название <input name="title" required maxlength="150"></label><label>Описание <textarea name="description" maxlength="2000"></textarea></label><label>Дата <input name="due_date" type="date"></label><label>Время <input name="due_time" type="time"></label><label>Часовой пояс <input name="timezone" required></label><label>Приоритет <select name="priority"><option value="medium">Средний</option><option value="low">Низкий</option><option value="high">Высокий</option></select></label><label>Категория <input name="category" maxlength="50"></label><div class="toolbar"><button type="submit">Сохранить</button><button type="button" id="cancel-edit">Отмена</button></div><p id="form-error" role="alert"></p></form></dialog>
+<dialog id="confirm-dialog"><h2>Окончательное удаление</h2><p id="confirm-text"></p><ul id="confirm-list"></ul><div class="toolbar"><button id="confirm-delete">Удалить окончательно</button><button id="cancel-delete">Отмена</button></div></dialog>
+</main></body></html>
+
