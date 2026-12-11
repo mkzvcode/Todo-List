@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Список задач</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="card">
+    <h1>Список задач</h1>
+    <p class="intro">Записывайте дела, чтобы ничего не забыть.</p>
+    <form id="task-form">
+      <label class="visually-hidden" for="task-input">Новая задача</label>
+      <input id="task-input" type="text" placeholder="Что нужно сделать?" autocomplete="off">
+      <button type="submit">Добавить</button>
+    </form>
+    <p id="storage-warning" class="warning" role="alert" hidden>Не удалось сохранить список. Изменения могут пропасть после перезагрузки страницы.</p>
+    <p id="empty">Задач пока нет. Добавьте первую!</p>
+    <ul id="tasks" aria-label="Задачи"></ul>
+  </main>
+</body>
+</html>
