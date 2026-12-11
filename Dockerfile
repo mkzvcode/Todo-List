@@ -3,7 +3,7 @@ RUN apk add --no-cache ffmpeg
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.js assistant.js audio.js ./
+COPY server.js assistant.js audio.js config.js ./
 COPY index.html style.css app.js voice.js voice-meter.js theme.js theme.css fonts.css rabbit-field.js ./
 COPY fonts ./fonts
 ENV NODE_ENV=production PORT=3000 DATABASE_PATH=/data/tasks.db

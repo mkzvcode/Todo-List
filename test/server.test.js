@@ -82,3 +82,12 @@ test('ambiguous targets require a workspace-scoped selection', async () => {
   assert.equal((await call('/api/tasks',{cookie})).data.tasks.filter(t => t.priority === 'high').length,1);
   setTestAdapter(undefined);
 });
+
+test('paginated listing converts timed deadlines and preserves date-only deadlines',async()=>{
+ const cookie=(await call('/api/session')).cookie;
+ await call('/api/tasks',{method:'POST',cookie,key:'zone-timed',body:{title:'Ночная задача',due_date:'2027-01-02',due_time:'01:00',timezone:'Asia/Yekaterinburg'}});
+ await call('/api/tasks',{method:'POST',cookie,key:'zone-date',body:{title:'Без времени',due_date:'2027-01-02',timezone:'Asia/Yekaterinburg'}});
+ const first=await call('/api/tasks?limit=1&timezone=America%2FNew_York',{cookie});assert.equal(first.data.tasks.length,1);assert.equal(first.data.next_offset,1);assert.equal(first.data.tasks[0].local_due_date,'2027-01-01');
+ const second=await call('/api/tasks?limit=1&offset=1&timezone=America%2FNew_York',{cookie});assert.equal(second.data.next_offset,null);assert.equal(second.data.tasks[0].local_due_date,'2027-01-02');
+ assert.equal((await call('/api/tasks?limit=-1',{cookie})).status,400);
+});

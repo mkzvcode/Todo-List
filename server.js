@@ -1,3 +1,4 @@
+import { limits } from './config.js';
 import { checkAudioDuration } from './audio.js';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
@@ -16,10 +17,11 @@ CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NUL
 CREATE INDEX IF NOT EXISTS tasks_owner ON tasks(workspace_id, deleted_at, created_at);
 CREATE TABLE IF NOT EXISTS confirmations (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, targets TEXT NOT NULL, kind TEXT NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS requests (workspace_id TEXT NOT NULL, id TEXT NOT NULL, hash TEXT NOT NULL, result TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(workspace_id,id));
-CREATE TABLE IF NOT EXISTS imports (workspace_id TEXT PRIMARY KEY); PRAGMA user_version=1;`);
+CREATE TABLE IF NOT EXISTS imports (workspace_id TEXT PRIMARY KEY); `);
 db.exec(`CREATE TABLE IF NOT EXISTS ai_usage (workspace_id TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ai_usage_idx ON ai_usage(workspace_id, created_at);
 CREATE TABLE IF NOT EXISTS ai_dialogue (workspace_id TEXT PRIMARY KEY, text TEXT NOT NULL, steps INTEGER NOT NULL, expires_at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS ai_pending (workspace_id TEXT PRIMARY KEY, intent TEXT NOT NULL, options TEXT NOT NULL, expires_at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS ai_context (workspace_id TEXT PRIMARY KEY, task_id TEXT, expires_at INTEGER NOT NULL);`);
+db.exec(`CREATE TABLE IF NOT EXISTS speech_usage (workspace_id TEXT NOT NULL, created_at INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS speech_usage_idx ON speech_usage(workspace_id,created_at); PRAGMA user_version=2;`);
 const query = (sql, ...args) => db.prepare(sql).all(...args);
 const one = (sql, ...args) => db.prepare(sql).get(...args);
 const run = (sql, ...args) => db.prepare(sql).run(...args);
@@ -42,7 +44,7 @@ function limitAssistant(ws) {
   const minute = one('SELECT count(*) AS n FROM ai_usage WHERE workspace_id=? AND created_at>?', ws, time - 60000).n;
   const daily = one('SELECT count(*) AS n FROM ai_usage WHERE workspace_id=? AND created_at>?', ws, time - 86400000).n;
   const global = one('SELECT count(*) AS n FROM ai_usage WHERE created_at>?', time - 60000).n;
-  if (minute >= 5 || daily >= 30 || global >= 60) throw err(429, 'Превышен лимит запросов ассистента. Попробуйте позже.');
+  if (minute >= limits.minute || daily >= limits.day || global >= limits.globalMinute || one('SELECT count(*) AS n FROM ai_usage').n >= limits.globalDay) throw err(429, 'Превышен лимит запросов ассистента. Попробуйте позже.');
   run('INSERT INTO ai_usage VALUES (?,?)', ws, time);
 }
 function localDateForTask(task, timezone) {
@@ -63,9 +65,10 @@ function assistantResult(intent, ws, timezone, selectedId = null) {
   if (intent.intent === 'unsupported') return result('unsupported', 'Я могу создавать, находить и изменять ваши задачи.');
   if (intent.intent === 'clarify') return result('clarification_required', intent.question || 'Уточните, что нужно сделать.');
   if (intent.intent === 'create_tasks') {
+    if (intent.tasks.length > limits.tasks) throw err(422,'Слишком много задач в одной команде.');
     const records = intent.tasks.map(t => validate({ ...t, timezone: t.due_date ? timezone : null, priority: t.priority || 'medium' }));
     const created = records.map(data => createTask(ws, data));
-    if (created.length === 1) run('INSERT OR REPLACE INTO ai_context VALUES (?,?,?)', ws, created[0].id, Date.now()+300000);
+    if (created.length === 1) run('INSERT OR REPLACE INTO ai_context VALUES (?,?,?)', ws, created[0].id, Date.now()+limits.confirmation*1000);
     return result('success', `Создано задач: ${created.length}.`, { result: { created_ids: created.map(t => t.id) } });
   }
   const trash = intent.intent === 'restore_tasks' || intent.intent === 'request_permanent_delete';
@@ -86,9 +89,9 @@ function assistantResult(intent, ws, timezone, selectedId = null) {
   } else if (intent.scope === 'completed') candidates = candidates.filter(t => t.status === 'completed');
   else if (intent.scope !== 'all') return result('clarification_required', 'Уточните название задачи.');
   if (!candidates.length) return result('clarification_required', 'Задача не найдена. Уточните название.');
-  if (candidates.length > 1 && !intent.scope) { run('INSERT OR REPLACE INTO ai_pending VALUES (?,?,?,?)', ws, JSON.stringify(intent), JSON.stringify(candidates.map(t => [t.id,t.version])), Date.now()+300000); return result('clarification_required', 'Выберите задачу.', { options:candidates.slice(0,20).map(t => ({id:t.id,title:t.title,due_date:t.due_date,status:t.status})) }); }
+  if (candidates.length > 1 && !intent.scope) { run('INSERT OR REPLACE INTO ai_pending VALUES (?,?,?,?)', ws, JSON.stringify(intent), JSON.stringify(candidates.map(t => [t.id,t.version])), Date.now()+limits.confirmation*1000); return result('clarification_required', 'Выберите задачу.', { options:candidates.slice(0,20).map(t => ({id:t.id,title:t.title,due_date:t.due_date,status:t.status})) }); }
   if (intent.intent === 'request_permanent_delete' || ['trash_tasks','restore_tasks','update_task','set_task_status'].includes(intent.intent) && (candidates.length > 1 || intent.scope)) {
-    const id = randomBytes(32).toString('hex'), expires = Date.now()+300000;
+    const id = randomBytes(32).toString('hex'), expires = Date.now()+limits.confirmation*1000;
     run('INSERT INTO confirmations VALUES (?,?,?,?,?)', id, ws, JSON.stringify({ targets:candidates.map(t => [t.id,t.version]), scope:intent.target ? null : intent.scope, changes:Object.fromEntries(intent.changes.map(c => [c.field,c.value])), timezone }), intent.intent === 'trash_tasks' ? 'trash' : intent.intent === 'restore_tasks' ? 'restore' : ['update_task','set_task_status'].includes(intent.intent) ? 'update' : 'permanent_delete', expires);
     return result('confirmation_required', `Подтвердите изменение задач: ${candidates.length}.`, { pending_action:{ id, expires_at:expires, tasks:candidates.map(t => ({ id:t.id, title:t.title })) } });
   }
@@ -102,7 +105,7 @@ function assistantResult(intent, ws, timezone, selectedId = null) {
     if ('due_date' in changes) { if (changes.due_date === null) { changes.due_time = null; changes.timezone = null; } else changes.timezone = timezone; }
     updated = updateTask(ws,t.id,changes,t.version);
   } else return result('unsupported', 'Я могу создавать, находить и изменять ваши задачи.');
-  run('INSERT OR REPLACE INTO ai_context VALUES (?,?,?)', ws, t.id, Date.now()+300000);
+  run('INSERT OR REPLACE INTO ai_context VALUES (?,?,?)', ws, t.id, Date.now()+limits.confirmation*1000);
   return result('success', `Задача «${updated.title}» обновлена.`, { result:{ task:updated } });
 }
 function validate(input, old = {}) {
@@ -146,7 +149,7 @@ function updateTask(ws, id, patch, version, action = '') {
 }
 function json(res, code, body, headers = {}) { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers }); res.end(JSON.stringify(body)); }
 async function readJson(req) { let chunks = [], n = 0; for await (const chunk of req) { n += chunk.length; if (n > 100_000) throw err(413, 'Слишком большой запрос.'); chunks.push(chunk); } try { return JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch { throw err(400, 'Некорректный JSON.'); } }
-async function readAudio(req) { const parts = []; let size = 0; for await (const part of req) { size += part.length; if (size > 10 * 1024 * 1024) throw err(413, 'Запись слишком большая.'); parts.push(part); } return Buffer.concat(parts); }
+async function readAudio(req) { const parts = []; let size = 0; for await (const part of req) { size += part.length; if (size > limits.audio) throw err(413, 'Запись слишком большая.'); parts.push(part); } return Buffer.concat(parts); }
 async function provider(path, body, headers = {}) {
   try { const response = await fetch('https://api.openai.com/v1/' + path, { method:'POST', headers:{ Authorization:`Bearer ${process.env.OPENAI_API_KEY}`, ...headers }, body, signal:AbortSignal.timeout(30000) }); if (!response.ok) throw new Error('PROVIDER_ERROR'); return response; }
   catch { throw err(503, 'Сервис обработки речи недоступен.'); }
@@ -167,8 +170,15 @@ export const server = createServer(async (req, res) => {
     let ws = /(?:^|;\s*)vt_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
     if (!ws || !one('SELECT id FROM workspaces WHERE id=?', ws)) { limitNewSession(req.socket.remoteAddress); ws = randomBytes(32).toString('hex'); run('INSERT INTO workspaces VALUES (?,?)', ws, now()); res.setHeader('Set-Cookie', `vt_session=${ws}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`); }
     const path = url.pathname, method = req.method;
-    if (path === '/api/session' && method === 'GET') return json(res, 200, { ai_enabled: configured() });
-    if ((path === '/api/tasks' || path === '/api/trash') && method === 'GET') return json(res, 200, { tasks: query(`SELECT * FROM tasks WHERE workspace_id=? AND deleted_at IS ${path === '/api/trash' ? 'NOT ' : ''}NULL ORDER BY created_at,id LIMIT 1000`, ws) });
+    if (path === '/api/session' && method === 'GET') return json(res, 200, { ai_enabled: configured(), voice_max_seconds:limits.seconds, audio_max_bytes:limits.audio });
+    if ((path === '/api/tasks' || path === '/api/trash') && method === 'GET') {
+      const timezone=url.searchParams.get('timezone') || 'UTC';
+      try { new Intl.DateTimeFormat('en',{timeZone:timezone}); } catch { throw err(422,'Некорректный часовой пояс.'); }
+      const offset=Number(url.searchParams.get('offset') || 0), limit=Number(url.searchParams.get('limit') || 100);
+      if (!Number.isSafeInteger(offset) || offset<0 || !Number.isSafeInteger(limit) || limit<1 || limit>1000) throw err(400,'Некорректная страница.');
+      const rows=query(`SELECT * FROM tasks WHERE workspace_id=? AND deleted_at IS ${path === '/api/trash' ? 'NOT ' : ''}NULL ORDER BY created_at,id LIMIT ? OFFSET ?`,ws,limit+1,offset);
+      return json(res,200,{tasks:rows.slice(0,limit).map(t=>({...t,local_due_date:localDateForTask(t,timezone)})),next_offset:rows.length>limit ? offset+limit : null});
+    }
     if (path === '/api/tasks' && method === 'POST') {
       const data = await readJson(req); const key = req.headers['idempotency-key'];
       if (typeof key !== 'string' || key.length < 8 || key.length > 100) throw err(400, 'Укажите идентификатор запроса.');
@@ -193,7 +203,7 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/actions/preview' && method === 'POST') {
       const { ids, kind } = await readJson(req); if (kind !== 'permanent_delete' || !Array.isArray(ids) || !ids.length || ids.length > 1000 || new Set(ids).size !== ids.length) throw err(400, 'Некорректный запрос.');
       const tasks = ids.map(id => owned(ws, id)); if (tasks.some(t => !t || !t.deleted_at)) throw err(409, 'Корзина изменилась.');
-      const token = randomBytes(32).toString('hex'), expires = Date.now() + 300000;
+      const token = randomBytes(32).toString('hex'), expires = Date.now() + limits.confirmation*1000;
       run('INSERT INTO confirmations VALUES (?,?,?,?,?)', token, ws, JSON.stringify(tasks.map(t => [t.id, t.version])), kind, expires);
       return json(res, 200, { id: token, expires_at: expires, tasks: tasks.map(t => ({ id: t.id, title: t.title })) });
     }
@@ -203,7 +213,7 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/actions/cancel' && method === 'POST') { const { id } = await readJson(req); run('DELETE FROM confirmations WHERE workspace_id=? AND id=?', ws, id); return json(res, 200, { cancelled:true }); }
     if (path === '/api/assistant/command' && method === 'POST') {
       const data = await readJson(req), key = req.headers['idempotency-key'];
-      if (!data || Object.keys(data).some(k => !['text','timezone','choice'].includes(k)) || typeof data.text !== 'string' || (!data.text.trim() && !data.choice) || data.text.length > 1000 || typeof data.timezone !== 'string') throw err(400, 'Укажите команду и часовой пояс.');
+      if (!data || Object.keys(data).some(k => !['text','timezone','choice'].includes(k)) || typeof data.text !== 'string' || (!data.text.trim() && !data.choice) || data.text.length > limits.text || typeof data.timezone !== 'string') throw err(400, 'Укажите команду и часовой пояс.');
       try { new Intl.DateTimeFormat('en', { timeZone:data.timezone }); } catch { throw err(422, 'Некорректный часовой пояс.'); }
       if (typeof key !== 'string' || key.length < 8 || key.length > 100) throw err(400, 'Укажите идентификатор запроса.');
       const id = 'assistant:' + key, hash = createHash('sha256').update(JSON.stringify(data)).digest('hex');
@@ -233,7 +243,7 @@ export const server = createServer(async (req, res) => {
           parsed = {intent:'confirm_pending_action',id:pending.id};
         } else if (/^(отмена|отмени|нет)[.!]?$/iu.test(data.text.trim())) parsed = {intent:'cancel_pending_action'};
         else parsed = await interpret(inputText.trim(), data.timezone, task && !task.deleted_at ? { title:task.title } : null);
-        db.exec('BEGIN IMMEDIATE'); try { const result = { request_id:key, ...assistantResult(parsed, ws, data.timezone, selectedId) }; if (result.state === 'clarification_required') run('INSERT OR REPLACE INTO ai_dialogue VALUES (?,?,?,?)',ws,inputText.slice(0,4000),(dialogue?.steps || 0)+1,Date.now()+300000); else run('DELETE FROM ai_dialogue WHERE workspace_id=?',ws); run('INSERT INTO requests VALUES (?,?,?,?,?)', ws, id, hash, JSON.stringify(result), Date.now()); db.exec('COMMIT'); return json(res, 200, result); } catch (e) { db.exec('ROLLBACK'); throw e; }
+        db.exec('BEGIN IMMEDIATE'); try { const result = { request_id:key, ...assistantResult(parsed, ws, data.timezone, selectedId) }; if (result.state === 'clarification_required') run('INSERT OR REPLACE INTO ai_dialogue VALUES (?,?,?,?)',ws,inputText.slice(0,4000),(dialogue?.steps || 0)+1,Date.now()+limits.confirmation*1000); else run('DELETE FROM ai_dialogue WHERE workspace_id=?',ws); run('INSERT INTO requests VALUES (?,?,?,?,?)', ws, id, hash, JSON.stringify(result), Date.now()); db.exec('COMMIT'); return json(res, 200, result); } catch (e) { db.exec('ROLLBACK'); throw e; }
       } catch (e) { if (e.status) throw e; throw err(503, 'Не удалось обработать команду. Попробуйте позже.'); } finally { activeCommands.delete(ws); }
     }
     const requestMatch = path.match(/^\/api\/assistant\/requests\/([a-zA-Z0-9_-]{8,100})$/);
@@ -254,7 +264,7 @@ export const server = createServer(async (req, res) => {
       const { request_id } = await readJson(req); if (typeof request_id !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(request_id)) throw err(400, 'Некорректный идентификатор.');
       const record = one('SELECT result FROM requests WHERE workspace_id=? AND id=?', ws, 'assistant:' + request_id); if (!record) throw err(404, 'Ответ не найден.');
       const message = JSON.parse(record.result).message; if (typeof message !== 'string' || message.length > 1000) throw err(400, 'Ответ недоступен.');
-      limitAssistant(ws); const response = await provider('audio/speech', JSON.stringify({ model:process.env.AI_TTS_MODEL, voice:process.env.AI_TTS_VOICE, input:message }), { 'Content-Type':'application/json' });
+      run('DELETE FROM speech_usage WHERE created_at<?',Date.now()-86400000); if (one('SELECT count(*) AS n FROM speech_usage WHERE workspace_id=?',ws).n >= limits.speechDay) throw err(429,'Лимит озвучивания исчерпан.'); limitAssistant(ws); run('INSERT INTO speech_usage VALUES (?,?)',ws,Date.now()); const response = await provider('audio/speech', JSON.stringify({ model:process.env.AI_TTS_MODEL, voice:process.env.AI_TTS_VOICE, input:message }), { 'Content-Type':'application/json' });
       const audio = Buffer.from(await response.arrayBuffer()); if (audio.length > 10*1024*1024) throw err(502, 'Ответ сервиса слишком велик.');
       res.writeHead(200, { 'Content-Type':'audio/mpeg', 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff' }); return res.end(audio);
     }
