@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
-    "check": "node --check server.js && node --check assistant.js && node --check audio.js && node --check app.js && node --check voice.js",
+    "check": "node --check server.js && node --check assistant.js && node --check audio.js && node --check app.js && node --check voice.js && node --check voice-meter.js",
     "design:build": "webpack --mode production",
     "design:dev": "webpack serve --mode development"
   },
